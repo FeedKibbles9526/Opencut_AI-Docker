@@ -38,6 +38,8 @@ services:
     restart: "no"
     environment:
       - HOST_IP=${HOST_IP:-}
+      - DUCKDNS_DOMAIN=${DUCKDNS_DOMAIN:-}
+      - DUCKDNS_TOKEN=${DUCKDNS_TOKEN:-}
     volumes:
       - certs:/certs
     command:
@@ -47,6 +49,23 @@ services:
         set -e
         apk add --no-cache -q openssl
         cd /certs
+        if [ -n "$$DUCKDNS_DOMAIN" ] && [ -n "$$DUCKDNS_TOKEN" ]; then
+          # Trusted Let's Encrypt certificate for a DuckDNS subdomain. Browsers trust it, so nothing is installed per computer.
+          apk add --no-cache -q certbot py3-pip
+          pip install -q --break-system-packages certbot-dns-duckdns
+          printf 'dns_duckdns_token = %s\n' "$$DUCKDNS_TOKEN" | tee duckdns.ini
+          chmod 600 duckdns.ini
+          if [ -d le/live ]; then
+            certbot renew --non-interactive --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60
+          else
+            certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60 -d "$$DUCKDNS_DOMAIN.duckdns.org"
+          fi
+          cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/fullchain.pem" server.crt
+          cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/privkey.pem" server.key
+          chmod 644 server.crt
+          echo "Trusted certificate ready for $$DUCKDNS_DOMAIN.duckdns.org"
+          exit 0
+        fi
         if [ -z "$$HOST_IP" ]; then
           echo "HOST_IP is not set. Set it to this machine's IP address and start the stack again."
           exit 1
