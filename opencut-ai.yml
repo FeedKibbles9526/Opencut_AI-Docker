@@ -5,8 +5,8 @@
 # - ZimaOS: set HOST_IP to the NAS's IP address in the app's install settings. If the
 #   import form has no HOST_IP field, change the default below to the NAS's IP before importing.
 #
-# Open https://<HOST_IP>:3443 once the containers are running. The first time, install
-# the certificate from http://<HOST_IP>:8080/install-certificate (see that page).
+# Open https://HOST_IP:3443 once the containers are running. The first time, install
+# the certificate from http://HOST_IP:8080/install-certificate (see that page).
 name: opencut-ai
 
 x-casaos:
@@ -60,27 +60,23 @@ services:
           openssl x509 -req -in server.csr -CA opencut-ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -extfile server.ext
           echo "$$HOST_IP" > host-ip.txt
         fi
-        cat > install.html <<'PAGE'
-        <!DOCTYPE html>
-        <html><head><meta charset="utf-8"><title>OpenCut AI - install certificate</title>
-        <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.5}
-        .btn{display:inline-block;padding:12px 18px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none}</style>
-        </head><body>
-        <h1>Install the OpenCut AI certificate</h1>
-        <p>This makes your browser trust OpenCut AI's secure connection. You only need to do this once per computer.</p>
-        <p><a class="btn" href="/opencut-ca.crt">Download opencut-ca.crt</a></p>
-        <h3>Windows</h3>
-        <ol>
-          <li>Open the downloaded file (double-click it).</li>
-          <li>Click <b>Install Certificate</b>.</li>
-          <li>Choose <b>Current User</b>, then <b>Next</b>.</li>
-          <li>Choose <b>Place all certificates in the following store</b>, then <b>Browse</b>, select <b>Trusted Root Certification Authorities</b>, click <b>OK</b>, then <b>Next</b> and <b>Finish</b>.</li>
-          <li>Restart Chrome, then open <b id="addr">https://this-address:3443</b>.</li>
-        </ol>
-        <script>document.getElementById("addr").textContent = "https://" + location.hostname + ":3443";</script>
-        </body></html>
-        PAGE
-        chmod 644 *.crt *.html server.crt 2>/dev/null || true
+        cat > install.txt <<'TXT'
+        OpenCut AI - install the certificate (one time per computer)
+
+        Download the certificate from this address, using this computer's address
+        (the NAS IP, or the PC IP shown by start-opencut.bat):
+          http://ADDRESS:8080/opencut-ca.crt
+
+        Windows:
+          1. Open the downloaded file (double-click it) and click Install Certificate.
+          2. Choose Current User, then Next.
+          3. Choose "Place all certificates in the following store", click Browse,
+             select "Trusted Root Certification Authorities", click OK, then Next and Finish.
+          4. Restart Chrome, then open https://ADDRESS:3443
+
+        Your address is the IP in the address bar of this page.
+TXT
+        chmod 644 *.crt *.txt server.crt 2>/dev/null || true
         echo "Certificates ready for $$HOST_IP"
 
   tls-proxy:
@@ -116,7 +112,7 @@ services:
             ssl_protocols TLSv1.2 TLSv1.3;
 
             location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
-            location = /install-certificate { alias /etc/nginx/certs/install.html; }
+            location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }
 
             location /ai/ {
               proxy_pass http://ai-backend:8420/;
@@ -150,8 +146,8 @@ services:
           # Plain HTTP only for downloading the certificate.
           server {
             listen 8080;
-            location = / { alias /etc/nginx/certs/install.html; }
-            location = /install-certificate { alias /etc/nginx/certs/install.html; }
+            location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }
+            location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }
             location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
             location / { return 404; }
           }
