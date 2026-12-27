@@ -45,55 +45,7 @@ services:
     command:
       - sh
       - -c
-      - |
-        set -e
-        apk add --no-cache -q openssl
-        cd /certs
-        if [ -n "$$DUCKDNS_DOMAIN" ] && [ -n "$$DUCKDNS_TOKEN" ]; then
-          apk add --no-cache -q certbot py3-pip
-          pip install -q --break-system-packages certbot-dns-duckdns
-          printf 'dns_duckdns_token = %s\n' "$$DUCKDNS_TOKEN" | tee duckdns.ini
-          chmod 600 duckdns.ini
-          if [ -d le/live ]; then
-            certbot renew --non-interactive --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60
-          else
-            certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60 -d "$$DUCKDNS_DOMAIN.duckdns.org"
-          fi
-          cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/fullchain.pem" server.crt
-          cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/privkey.pem" server.key
-          chmod 644 server.crt
-          echo "Trusted certificate ready for $$DUCKDNS_DOMAIN.duckdns.org"
-          exit 0
-        fi
-        if [ -z "$$HOST_IP" ]; then
-          echo "HOST_IP is not set. Set it to this machine's IP address and start the stack again."
-          exit 1
-        fi
-        if [ ! -f ca.key ]; then
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out opencut-ca.crt -days 3650 -subj "/CN=OpenCut-AI Local CA"
-        fi
-        if [ ! -f host-ip.txt ] || [ "$$(cat host-ip.txt)" != "$$HOST_IP" ]; then
-          openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=$$HOST_IP"
-          printf '%s\n' "subjectAltName=IP:$$HOST_IP,DNS:localhost" "basicConstraints=CA:FALSE" "keyUsage=digitalSignature,keyEncipherment" "extendedKeyUsage=serverAuth" | tee server.ext
-          openssl x509 -req -in server.csr -CA opencut-ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -extfile server.ext
-          echo "$$HOST_IP" | tee host-ip.txt
-        fi
-        printf '%s\n' \
-          "OpenCut AI - install the certificate (one time per computer)" \
-          "" \
-          "Download the certificate from this address, using this computer's address:" \
-          "  http://ADDRESS:3448/opencut-ca.crt" \
-          "" \
-          "Windows:" \
-          "  1. Open the downloaded file (double-click it) and click Install Certificate." \
-          "  2. Choose Current User, then Next." \
-          "  3. Choose Place all certificates in the following store, click Browse," \
-          "     select Trusted Root Certification Authorities, click OK, then Next and Finish." \
-          "  4. Restart Chrome, then open https://ADDRESS:3443" \
-          "" \
-          "ADDRESS is the IP address in the address bar of this page." | tee install.txt
-        chmod 644 *.crt *.txt server.crt || true
-        echo "Certificates ready for $$HOST_IP"
+      - 'set -e; apk add --no-cache -q openssl; cd /certs; if [ -n "$$DUCKDNS_DOMAIN" ] && [ -n "$$DUCKDNS_TOKEN" ]; then apk add --no-cache -q certbot py3-pip; pip install -q --break-system-packages certbot-dns-duckdns; echo "dns_duckdns_token = $$DUCKDNS_TOKEN" | tee duckdns.ini | wc -l; chmod 600 duckdns.ini; if [ -d le/live ]; then certbot renew --non-interactive --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60; else certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --config-dir /certs/le --work-dir /certs/le-work --logs-dir /certs/le-logs --dns-duckdns --dns-duckdns-credentials /certs/duckdns.ini --dns-duckdns-propagation-seconds 60 -d "$$DUCKDNS_DOMAIN.duckdns.org"; fi; cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/fullchain.pem" server.crt; cp "/certs/le/live/$$DUCKDNS_DOMAIN.duckdns.org/privkey.pem" server.key; chmod 644 server.crt; echo "Trusted certificate ready for $$DUCKDNS_DOMAIN.duckdns.org"; exit 0; fi; if [ -z "$$HOST_IP" ]; then echo "HOST_IP is not set. Set it to this machine''s IP address and start the stack again."; exit 1; fi; if [ ! -f ca.key ]; then openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out opencut-ca.crt -days 3650 -subj "/CN=OpenCut-AI Local CA"; fi; if [ ! -f host-ip.txt ] || [ "$$(cat host-ip.txt)" != "$$HOST_IP" ]; then openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=$$HOST_IP"; printf ''%s\n'' "subjectAltName=IP:$$HOST_IP,DNS:localhost" "basicConstraints=CA:FALSE" "keyUsage=digitalSignature,keyEncipherment" "extendedKeyUsage=serverAuth" | tee server.ext; openssl x509 -req -in server.csr -CA opencut-ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -extfile server.ext; echo "$$HOST_IP" | tee host-ip.txt; fi; printf ''%s\n'' "OpenCut AI - install the certificate (one time per computer)" "" "Download the certificate from this address, using this computer''s address:" "  http://ADDRESS:3448/opencut-ca.crt" "" "Windows:" "  1. Open the downloaded file (double-click it) and click Install Certificate." "  2. Choose Current User, then Next." "  3. Choose Place all certificates in the following store, click Browse," "     select Trusted Root Certification Authorities, click OK, then Next and Finish." "  4. Restart Chrome, then open https://ADDRESS:3443" "" "ADDRESS is the IP address in the address bar of this page." | tee install.txt; chmod 644 *.crt *.txt server.crt || true; echo "Certificates ready for $$HOST_IP"'
 
   tls-proxy:
     image: nginx:alpine
@@ -111,35 +63,7 @@ services:
     command:
       - sh
       - -c
-      - |
-        while [ ! -f /etc/nginx/certs/server.crt ] || [ ! -f /etc/nginx/certs/server.key ]; do echo 'waiting for the certificate from the cert service'; sleep 3; done
-        printf '%s\n' \
-          'events {}' \
-          'http {' \
-          '  map $$http_upgrade $$connection_upgrade { default upgrade; "" close; }' \
-          '  client_max_body_size 0;' \
-          '  proxy_buffering off;' \
-          '  server {' \
-          '    listen 3443 ssl;' \
-          '    ssl_certificate /etc/nginx/certs/server.crt;' \
-          '    ssl_certificate_key /etc/nginx/certs/server.key;' \
-          '    ssl_protocols TLSv1.2 TLSv1.3;' \
-          '    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }' \
-          '    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }' \
-          '    location /ai/ { proxy_pass http://ai-backend:8420/; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_read_timeout 3600s; }' \
-          '    location /ollama/ { proxy_pass http://ollama:11434/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }' \
-          '    location /whisper/ { proxy_pass http://whisper-service:8421/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }' \
-          '    location / { proxy_pass http://web:3000; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_set_header X-Forwarded-Proto $$scheme; proxy_read_timeout 3600s; }' \
-          '  }' \
-          '  server {' \
-          '    listen 3448;' \
-          '    location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }' \
-          '    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }' \
-          '    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }' \
-          '    location / { return 404; }' \
-          '  }' \
-          '}' | tee /etc/nginx/nginx.conf
-        exec nginx -g 'daemon off;'
+      - 'while [ ! -f /etc/nginx/certs/server.crt ] || [ ! -f /etc/nginx/certs/server.key ]; do echo ''waiting for the certificate from the cert service''; sleep 3; done; printf ''%s\n'' ''events {}'' ''http {'' ''  map $$http_upgrade $$connection_upgrade { default upgrade; "" close; }'' ''  client_max_body_size 0;'' ''  proxy_buffering off;'' ''  server {'' ''    listen 3443 ssl;'' ''    ssl_certificate /etc/nginx/certs/server.crt;'' ''    ssl_certificate_key /etc/nginx/certs/server.key;'' ''    ssl_protocols TLSv1.2 TLSv1.3;'' ''    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }'' ''    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }'' ''    location /ai/ { proxy_pass http://ai-backend:8420/; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_read_timeout 3600s; }'' ''    location /ollama/ { proxy_pass http://ollama:11434/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }'' ''    location /whisper/ { proxy_pass http://whisper-service:8421/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }'' ''    location / { proxy_pass http://web:3000; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_set_header X-Forwarded-Proto $$scheme; proxy_read_timeout 3600s; }'' ''  }'' ''  server {'' ''    listen 3448;'' ''    location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }'' ''    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }'' ''    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }'' ''    location / { return 404; }'' ''  }'' ''}'' | tee /etc/nginx/nginx.conf; exec nginx -g ''daemon off;'''
 
   web:
     image: ghcr.io/marionculp89/opencut-ai-web:latest
