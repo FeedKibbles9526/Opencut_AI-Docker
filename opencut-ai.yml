@@ -37,7 +37,7 @@ services:
       - opencut
     restart: "no"
     environment:
-      - HOST_IP=${HOST_IP:-192.168.1.152}
+      - HOST_IP=192.168.1.152
       - DUCKDNS_DOMAIN=${DUCKDNS_DOMAIN:-}
       - DUCKDNS_TOKEN=${DUCKDNS_TOKEN:-}
     volumes:
