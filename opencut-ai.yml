@@ -7,10 +7,10 @@
 #
 # Open https://HOST_IP:3443 once the containers are running. The first time, install
 # the certificate from http://HOST_IP:3448/install-certificate (see that page).
-name: opencut-ai
+name: opencut-ai-2
 
 x-casaos:
-  id: app.opencut.ai
+  id: app.opencut.ai2
   main: tls-proxy
   index: /
   port_map: "3443"
