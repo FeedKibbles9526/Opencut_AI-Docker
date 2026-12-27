@@ -17,13 +17,15 @@
 #     (NEXT_PUBLIC_* values). Only the original IP works with the published image.
 #     A different IP needs the web image rebuilt from source.
 #   - Import the app into ZimaOS. Do that by hand with the file it writes.
-#   - Pull the AI model. Run the ollama command it prints once the app is running.
+#   - Pull the AI model. That needs the app running in ZimaOS, so run the script
+#     again with -PullModel after the import (see the steps it prints at the end).
 
 param(
     [Parameter(Mandatory = $true)][string]$ZimaUser,
     [Parameter(Mandatory = $true)][string]$NasIp,
     [string]$RemoteDir = "/DATA/AppData/opencut-ai",
-    [string]$OriginalIp = "192.168.1.86"
+    [string]$OriginalIp = "192.168.1.86",
+    [switch]$PullModel
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,6 +37,22 @@ function Invoke-Checked {
     param([scriptblock]$Command, [string]$What)
     & $Command
     if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)." }
+}
+
+# Model-only mode: run this after the app is running in ZimaOS.
+# The Ollama container doesn't exist until ZimaOS imports the app, so this waits for it.
+if ($PullModel) {
+    Write-Host "Waiting for the Ollama container on $NasIp (up to 10 minutes)..."
+    $name = ""
+    for ($i = 0; $i -lt 60 -and -not $name; $i++) {
+        $name = (ssh $target "docker ps --filter 'name=ollama' --format '{{.Names}}' | head -n 1").Trim()
+        if (-not $name) { Start-Sleep -Seconds 10 }
+    }
+    if (-not $name) { throw "No running Ollama container found. Import the app in ZimaOS first, then run this again." }
+    Write-Host "Found container $name. Pulling llama3.2:1b (about 1.3 GB, this can take a while)..."
+    Invoke-Checked { ssh $target "docker exec $name ollama pull llama3.2:1b" } "Pulling llama3.2:1b"
+    Write-Host "Model llama3.2:1b is ready."
+    exit 0
 }
 
 # 1. Write copies with this NAS's IP.
@@ -68,6 +86,6 @@ Write-Host "  1. Trust the certificate on this PC (run in PowerShell, one time):
 Write-Host "       certutil -user -addstore Root `"$(Join-Path $here 'opencut-cert.pem')`""
 Write-Host "  2. In ZimaOS, import this file as a custom app:"
 Write-Host "       $composeOut"
-Write-Host "  3. After the app is running, pull the AI model on the NAS:"
-Write-Host "       ssh $target `"docker exec `$(docker ps -qf name=ollama) ollama pull llama3.2:1b`""
+Write-Host "  3. Once the app is running in ZimaOS, pull the AI model (waits for Ollama if needed):"
+Write-Host "       powershell -ExecutionPolicy Bypass -File .\setup-opencut-ai.ps1 -ZimaUser $ZimaUser -NasIp $NasIp -PullModel"
 Write-Host "  4. Open https://${NasIp}:3443 in Chrome."
