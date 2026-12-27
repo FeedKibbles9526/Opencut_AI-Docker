@@ -102,8 +102,6 @@ services:
     networks:
       - opencut
     depends_on:
-      cert:
-        condition: service_completed_successfully
       web:
         condition: service_started
     ports:
@@ -115,6 +113,7 @@ services:
       - sh
       - -c
       - |
+        while [ ! -f /etc/nginx/certs/server.crt ] || [ ! -f /etc/nginx/certs/server.key ]; do echo 'waiting for the certificate from the cert service'; sleep 3; done
         printf '%s\n' \
           'events {}' \
           'http {' \
