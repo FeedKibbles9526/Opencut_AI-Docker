@@ -6,7 +6,7 @@
 #   import form has no HOST_IP field, change the default below to the NAS IP before importing.
 #
 # Open https://HOST_IP:3443 once the containers are running. The first time, install
-# the certificate from http://HOST_IP:8080/install-certificate (see that page).
+# the certificate from http://HOST_IP:3448/install-certificate (see that page).
 name: opencut-ai
 
 x-casaos:
@@ -83,7 +83,7 @@ services:
           "OpenCut AI - install the certificate (one time per computer)" \
           "" \
           "Download the certificate from this address, using this computer's address:" \
-          "  http://ADDRESS:8080/opencut-ca.crt" \
+          "  http://ADDRESS:3448/opencut-ca.crt" \
           "" \
           "Windows:" \
           "  1. Open the downloaded file (double-click it) and click Install Certificate." \
@@ -106,7 +106,7 @@ services:
         condition: service_started
     ports:
       - "3443:3443"
-      - "8080:8080"
+      - "3448:3448"
     volumes:
       - certs:/etc/nginx/certs:ro
     command:
@@ -133,7 +133,7 @@ services:
           '    location / { proxy_pass http://web:3000; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_set_header X-Forwarded-Proto $$scheme; proxy_read_timeout 3600s; }' \
           '  }' \
           '  server {' \
-          '    listen 8080;' \
+          '    listen 3448;' \
           '    location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }' \
           '    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }' \
           '    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }' \
