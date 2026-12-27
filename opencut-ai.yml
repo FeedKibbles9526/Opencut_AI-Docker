@@ -2,8 +2,8 @@
 #
 # HOST_IP is the IP address of the machine running this stack (the NAS, or the PC).
 # - Windows: start-opencut.bat fills it in automatically (it writes a .env file).
-# - ZimaOS: set HOST_IP to the NAS's IP address in the app's install settings. If the
-#   import form has no HOST_IP field, change the default below to the NAS's IP before importing.
+# - ZimaOS: set HOST_IP to the NAS IP address in the app's install settings. If the
+#   import form has no HOST_IP field, change the default below to the NAS IP before importing.
 #
 # Open https://HOST_IP:3443 once the containers are running. The first time, install
 # the certificate from http://HOST_IP:8080/install-certificate (see that page).
@@ -45,7 +45,7 @@ services:
       - -c
       - |
         set -e
-        apk add --no-cache openssl >/dev/null
+        apk add --no-cache -q openssl
         cd /certs
         if [ -z "$$HOST_IP" ]; then
           echo "HOST_IP is not set. Set it to this machine's IP address and start the stack again."
@@ -56,27 +56,25 @@ services:
         fi
         if [ ! -f host-ip.txt ] || [ "$$(cat host-ip.txt)" != "$$HOST_IP" ]; then
           openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=$$HOST_IP"
-          printf "subjectAltName=IP:%s,DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" "$$HOST_IP" > server.ext
+          printf '%s\n' "subjectAltName=IP:$$HOST_IP,DNS:localhost" "basicConstraints=CA:FALSE" "keyUsage=digitalSignature,keyEncipherment" "extendedKeyUsage=serverAuth" | tee server.ext
           openssl x509 -req -in server.csr -CA opencut-ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -extfile server.ext
-          echo "$$HOST_IP" > host-ip.txt
+          echo "$$HOST_IP" | tee host-ip.txt
         fi
-        cat > install.txt <<'TXT'
-        OpenCut AI - install the certificate (one time per computer)
-
-        Download the certificate from this address, using this computer's address
-        (the NAS IP, or the PC IP shown by start-opencut.bat):
-          http://ADDRESS:8080/opencut-ca.crt
-
-        Windows:
-          1. Open the downloaded file (double-click it) and click Install Certificate.
-          2. Choose Current User, then Next.
-          3. Choose "Place all certificates in the following store", click Browse,
-             select "Trusted Root Certification Authorities", click OK, then Next and Finish.
-          4. Restart Chrome, then open https://ADDRESS:3443
-
-        Your address is the IP in the address bar of this page.
-TXT
-        chmod 644 *.crt *.txt server.crt 2>/dev/null || true
+        printf '%s\n' \
+          "OpenCut AI - install the certificate (one time per computer)" \
+          "" \
+          "Download the certificate from this address, using this computer's address:" \
+          "  http://ADDRESS:8080/opencut-ca.crt" \
+          "" \
+          "Windows:" \
+          "  1. Open the downloaded file (double-click it) and click Install Certificate." \
+          "  2. Choose Current User, then Next." \
+          "  3. Choose Place all certificates in the following store, click Browse," \
+          "     select Trusted Root Certification Authorities, click OK, then Next and Finish." \
+          "  4. Restart Chrome, then open https://ADDRESS:3443" \
+          "" \
+          "ADDRESS is the IP address in the address bar of this page." | tee install.txt
+        chmod 644 *.crt *.txt server.crt || true
         echo "Certificates ready for $$HOST_IP"
 
   tls-proxy:
@@ -98,61 +96,32 @@ TXT
       - sh
       - -c
       - |
-        cat > /etc/nginx/nginx.conf <<'CONF'
-        events {}
-        http {
-          map $$http_upgrade $$connection_upgrade { default upgrade; '' close; }
-          client_max_body_size 0;
-          proxy_buffering off;
-
-          server {
-            listen 3443 ssl;
-            ssl_certificate /etc/nginx/certs/server.crt;
-            ssl_certificate_key /etc/nginx/certs/server.key;
-            ssl_protocols TLSv1.2 TLSv1.3;
-
-            location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
-            location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }
-
-            location /ai/ {
-              proxy_pass http://ai-backend:8420/;
-              proxy_http_version 1.1;
-              proxy_set_header Upgrade $$http_upgrade;
-              proxy_set_header Connection $$connection_upgrade;
-              proxy_set_header Host $$host;
-              proxy_read_timeout 3600s;
-            }
-            location /ollama/ {
-              proxy_pass http://ollama:11434/;
-              proxy_set_header Host $$host;
-              proxy_read_timeout 3600s;
-            }
-            location /whisper/ {
-              proxy_pass http://whisper-service:8421/;
-              proxy_set_header Host $$host;
-              proxy_read_timeout 3600s;
-            }
-            location / {
-              proxy_pass http://web:3000;
-              proxy_http_version 1.1;
-              proxy_set_header Upgrade $$http_upgrade;
-              proxy_set_header Connection $$connection_upgrade;
-              proxy_set_header Host $$host;
-              proxy_set_header X-Forwarded-Proto $$scheme;
-              proxy_read_timeout 3600s;
-            }
-          }
-
-          # Plain HTTP only for downloading the certificate.
-          server {
-            listen 8080;
-            location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }
-            location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }
-            location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
-            location / { return 404; }
-          }
-        }
-        CONF
+        printf '%s\n' \
+          "events {}" \
+          "http {" \
+          "  map $$http_upgrade $$connection_upgrade { default upgrade; \"\" close; }" \
+          "  client_max_body_size 0;" \
+          "  proxy_buffering off;" \
+          "  server {" \
+          "    listen 3443 ssl;" \
+          "    ssl_certificate /etc/nginx/certs/server.crt;" \
+          "    ssl_certificate_key /etc/nginx/certs/server.key;" \
+          "    ssl_protocols TLSv1.2 TLSv1.3;" \
+          "    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }" \
+          "    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }" \
+          "    location /ai/ { proxy_pass http://ai-backend:8420/; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_read_timeout 3600s; }" \
+          "    location /ollama/ { proxy_pass http://ollama:11434/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }" \
+          "    location /whisper/ { proxy_pass http://whisper-service:8421/; proxy_set_header Host $$host; proxy_read_timeout 3600s; }" \
+          "    location / { proxy_pass http://web:3000; proxy_http_version 1.1; proxy_set_header Upgrade $$http_upgrade; proxy_set_header Connection $$connection_upgrade; proxy_set_header Host $$host; proxy_set_header X-Forwarded-Proto $$scheme; proxy_read_timeout 3600s; }" \
+          "  }" \
+          "  server {" \
+          "    listen 8080;" \
+          "    location = / { default_type text/plain; alias /etc/nginx/certs/install.txt; }" \
+          "    location = /install-certificate { default_type text/plain; alias /etc/nginx/certs/install.txt; }" \
+          "    location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }" \
+          "    location / { return 404; }" \
+          "  }" \
+          "}" | tee /etc/nginx/nginx.conf
         exec nginx -g 'daemon off;'
 
   web:
@@ -181,7 +150,7 @@ TXT
       serverless-redis-http:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(function(r){ process.exit(r.ok ? 0 : 1) }).catch(function(){ process.exit(1) })"]
       interval: 30s
       timeout: 10s
       retries: 5
