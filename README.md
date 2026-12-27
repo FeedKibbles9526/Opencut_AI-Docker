@@ -18,7 +18,7 @@ The first start downloads the Docker images and the AI model, which can take a l
 
 1. In ZimaOS, import `opencut-ai.yml` as a custom app.
 2. Set `HOST_IP` to the NAS's IP address. If the import form has no field for it, change the `HOST_IP` line in `opencut-ai.yml` to the NAS's IP before importing.
-3. Once the app is running, open `http://<NAS IP>:8080/install-certificate` on each computer and install the certificate (same steps as above).
+3. Once the app is running, open `http://<NAS IP>:3448/install-certificate` on each computer and install the certificate (same steps as above).
 4. Open `https://<NAS IP>:3443` in Chrome.
 
 ## Notes
@@ -26,5 +26,5 @@ The first start downloads the Docker images and the AI model, which can take a l
 - **Each computer trusts the certificate once.** The certificate is made for the address of the machine running the stack. If that address changes, the certificate is remade on the next start, and each computer must install it again.
 - **Projects and media are stored in the browser** that opens the editor, not on the server.
 - **Change the login secret.** `opencut-ai.yml` has a placeholder `BETTER_AUTH_SECRET`. Set the `BETTER_AUTH_SECRET` environment variable to a long random string before using this on a network you share.
-- **Only ports 3443 and 8080 are open.** Everything else stays inside the Docker network.
+- **Only ports 3443 and 3448 are open.** Everything else stays inside the Docker network.
 - `install-opencut-ai.ps1` and `docker-compose.nas.yml` are the older installer, which builds the images on the NAS. You don't need them for the setup above.
