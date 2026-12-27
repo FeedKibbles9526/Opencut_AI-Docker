@@ -50,7 +50,6 @@ services:
         apk add --no-cache -q openssl
         cd /certs
         if [ -n "$$DUCKDNS_DOMAIN" ] && [ -n "$$DUCKDNS_TOKEN" ]; then
-          # Trusted Let's Encrypt certificate for a DuckDNS subdomain. Browsers trust it, so nothing is installed per computer.
           apk add --no-cache -q certbot py3-pip
           pip install -q --break-system-packages certbot-dns-duckdns
           printf 'dns_duckdns_token = %s\n' "$$DUCKDNS_TOKEN" | tee duckdns.ini
