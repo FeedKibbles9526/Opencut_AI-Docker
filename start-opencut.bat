@@ -33,7 +33,7 @@ if errorlevel 1 (
 
 echo.
 echo Opening the certificate page. Install the certificate once, then open https://%HOST_IP%:3443
-start "" "http://%HOST_IP%:8080/install-certificate"
+start "" "http://%HOST_IP%:3448/install-certificate"
 echo.
 echo OpenCut AI is starting. The first start can take several minutes while the AI model downloads.
 echo Later, open https://%HOST_IP%:3443 in Chrome.
