@@ -1,0 +1,374 @@
+# OpenCut-AI: one file for ZimaOS (import as a custom app) and Windows (start-opencut.bat).
+#
+# HOST_IP is the IP address of the machine running this stack (the NAS, or the PC).
+# - Windows: start-opencut.bat fills it in automatically (it writes a .env file).
+# - ZimaOS: set HOST_IP to the NAS's IP address in the app's install settings. If the
+#   import form has no HOST_IP field, change the default below to the NAS's IP before importing.
+#
+# Open https://<HOST_IP>:3443 once the containers are running. The first time, install
+# the certificate from http://<HOST_IP>:8080/install-certificate (see that page).
+name: opencut-ai
+
+x-casaos:
+  id: app.opencut.ai
+  main: tls-proxy
+  index: /
+  port_map: "3443"
+  scheme: https
+  icon: https://raw.githubusercontent.com/OpenCut-app/opencut-classic/main/apps/web/public/icons/android-icon-192x192.png
+  title:
+    en_US: OpenCut AI
+  tagline:
+    en_US: Open-source video editor with local AI tools
+  description:
+    en_US: Browser-based video editor with local AI features (captions, image search, local LLM). Projects and media are stored in the browser that opens it.
+  author: HelmForge
+  developer: OpenCut
+  category: Media
+  architectures:
+    - amd64
+  version: "1.0.0"
+
+services:
+  # Creates the certificate authority and the HTTPS certificate for HOST_IP (once, or when HOST_IP changes).
+  cert:
+    image: alpine:3.20
+    networks:
+      - opencut
+    restart: "no"
+    environment:
+      - HOST_IP=${HOST_IP:-}
+    volumes:
+      - certs:/certs
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        apk add --no-cache openssl >/dev/null
+        cd /certs
+        if [ -z "$$HOST_IP" ]; then
+          echo "HOST_IP is not set. Set it to this machine's IP address and start the stack again."
+          exit 1
+        fi
+        if [ ! -f ca.key ]; then
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out opencut-ca.crt -days 3650 -subj "/CN=OpenCut-AI Local CA"
+        fi
+        if [ ! -f host-ip.txt ] || [ "$$(cat host-ip.txt)" != "$$HOST_IP" ]; then
+          openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=$$HOST_IP"
+          printf "subjectAltName=IP:%s,DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" "$$HOST_IP" > server.ext
+          openssl x509 -req -in server.csr -CA opencut-ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 825 -extfile server.ext
+          echo "$$HOST_IP" > host-ip.txt
+        fi
+        cat > install.html <<'PAGE'
+        <!DOCTYPE html>
+        <html><head><meta charset="utf-8"><title>OpenCut AI - install certificate</title>
+        <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.5}
+        .btn{display:inline-block;padding:12px 18px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none}</style>
+        </head><body>
+        <h1>Install the OpenCut AI certificate</h1>
+        <p>This makes your browser trust OpenCut AI's secure connection. You only need to do this once per computer.</p>
+        <p><a class="btn" href="/opencut-ca.crt">Download opencut-ca.crt</a></p>
+        <h3>Windows</h3>
+        <ol>
+          <li>Open the downloaded file (double-click it).</li>
+          <li>Click <b>Install Certificate</b>.</li>
+          <li>Choose <b>Current User</b>, then <b>Next</b>.</li>
+          <li>Choose <b>Place all certificates in the following store</b>, then <b>Browse</b>, select <b>Trusted Root Certification Authorities</b>, click <b>OK</b>, then <b>Next</b> and <b>Finish</b>.</li>
+          <li>Restart Chrome, then open <b id="addr">https://this-address:3443</b>.</li>
+        </ol>
+        <script>document.getElementById("addr").textContent = "https://" + location.hostname + ":3443";</script>
+        </body></html>
+        PAGE
+        chmod 644 *.crt *.html server.crt 2>/dev/null || true
+        echo "Certificates ready for $$HOST_IP"
+
+  tls-proxy:
+    image: nginx:alpine
+    restart: unless-stopped
+    networks:
+      - opencut
+    depends_on:
+      cert:
+        condition: service_completed_successfully
+      web:
+        condition: service_started
+    ports:
+      - "3443:3443"
+      - "8080:8080"
+    volumes:
+      - certs:/etc/nginx/certs:ro
+    command:
+      - sh
+      - -c
+      - |
+        cat > /etc/nginx/nginx.conf <<'CONF'
+        events {}
+        http {
+          map $$http_upgrade $$connection_upgrade { default upgrade; '' close; }
+          client_max_body_size 0;
+          proxy_buffering off;
+
+          server {
+            listen 3443 ssl;
+            ssl_certificate /etc/nginx/certs/server.crt;
+            ssl_certificate_key /etc/nginx/certs/server.key;
+            ssl_protocols TLSv1.2 TLSv1.3;
+
+            location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
+            location = /install-certificate { alias /etc/nginx/certs/install.html; }
+
+            location /ai/ {
+              proxy_pass http://ai-backend:8420/;
+              proxy_http_version 1.1;
+              proxy_set_header Upgrade $$http_upgrade;
+              proxy_set_header Connection $$connection_upgrade;
+              proxy_set_header Host $$host;
+              proxy_read_timeout 3600s;
+            }
+            location /ollama/ {
+              proxy_pass http://ollama:11434/;
+              proxy_set_header Host $$host;
+              proxy_read_timeout 3600s;
+            }
+            location /whisper/ {
+              proxy_pass http://whisper-service:8421/;
+              proxy_set_header Host $$host;
+              proxy_read_timeout 3600s;
+            }
+            location / {
+              proxy_pass http://web:3000;
+              proxy_http_version 1.1;
+              proxy_set_header Upgrade $$http_upgrade;
+              proxy_set_header Connection $$connection_upgrade;
+              proxy_set_header Host $$host;
+              proxy_set_header X-Forwarded-Proto $$scheme;
+              proxy_read_timeout 3600s;
+            }
+          }
+
+          # Plain HTTP only for downloading the certificate.
+          server {
+            listen 8080;
+            location = / { alias /etc/nginx/certs/install.html; }
+            location = /install-certificate { alias /etc/nginx/certs/install.html; }
+            location = /opencut-ca.crt { alias /etc/nginx/certs/opencut-ca.crt; }
+            location / { return 404; }
+          }
+        }
+        CONF
+        exec nginx -g 'daemon off;'
+
+  web:
+    image: ghcr.io/marionculp89/opencut-ai-web:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://opencut:opencut@db:5432/opencut
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-change-me-to-a-long-random-string}
+      - UPSTASH_REDIS_REST_URL=http://serverless-redis-http:80
+      - UPSTASH_REDIS_REST_TOKEN=example_token
+      - NEXT_PUBLIC_MARBLE_API_URL=https://api.marblecms.com
+      - MARBLE_WORKSPACE_KEY=placeholder
+      - FREESOUND_CLIENT_ID=
+      - FREESOUND_API_KEY=
+      - CLOUDFLARE_ACCOUNT_ID=placeholder
+      - R2_ACCESS_KEY_ID=placeholder
+      - R2_SECRET_ACCESS_KEY=placeholder
+      - R2_BUCKET_NAME=opencut-transcription
+      - MODAL_TRANSCRIPTION_URL=http://localhost:0
+    depends_on:
+      db:
+        condition: service_healthy
+      serverless-redis-http:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      POSTGRES_USER: opencut
+      POSTGRES_PASSWORD: opencut
+      POSTGRES_DB: opencut
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opencut"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks:
+      - opencut
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  serverless-redis-http:
+    image: hiett/serverless-redis-http:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: example_token
+      SRH_CONNECTION_STRING: "redis://redis:6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Downloads the local AI model into Ollama on first start (and then does nothing new).
+  model-init:
+    image: ollama/ollama:latest
+    restart: "no"
+    networks:
+      - opencut
+    environment:
+      - OLLAMA_HOST=ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - ollama pull llama3.2:1b
+
+  ai-backend:
+    image: ghcr.io/marionculp89/opencut-ai-ai-backend:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      - OPENCUTAI_OLLAMA_URL=http://ollama:11434
+      - OPENCUTAI_PORT=8420
+      - OPENCUTAI_OLLAMA_DEFAULT_MODEL=llama3.2:1b
+      - OPENCUTAI_OLLAMA_TIMEOUT=300
+      - OPENCUTAI_WHISPER_MODEL_SIZE=base
+      - OPENCUTAI_WHISPER_DEVICE=cpu
+      - OPENCUTAI_WHISPER_SERVICE_URL=http://whisper-service:8421
+      - OPENCUTAI_CLIP_SERVICE_URL=http://clip-service:8426
+      - OPENCUTAI_FACE_SERVICE_URL=http://face-service:8425
+      - OPENCUTAI_AI_MEMORY_BUDGET=auto
+      - OPENCUTAI_AI_MODEL_TIER=auto
+      - OPENCUTAI_AI_LLM_BACKEND=ollama
+    volumes:
+      - ai_models:/app/models
+      - ai_generated:/app/generated
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8420/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  whisper-service:
+    image: ghcr.io/marionculp89/opencut-ai-whisper-service:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      - WHISPER_MODEL_SIZE=base
+      - WHISPER_DEVICE=cpu
+      - WHISPER_COMPUTE_TYPE=int8
+    volumes:
+      - whisper_models:/root/.cache
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8421/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  face-service:
+    image: ghcr.io/marionculp89/opencut-ai-face-service:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    volumes:
+      - face_models:/root/.cache
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8425/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  clip-service:
+    image: ghcr.io/marionculp89/opencut-ai-clip-service:latest
+    restart: unless-stopped
+    networks:
+      - opencut
+    environment:
+      - CLIP_MODEL_NAME=ViT-B-32
+      - CLIP_PRETRAINED=laion2b_s34b_b79k
+      - DEVICE=cpu
+    volumes:
+      - clip_models:/root/.cache
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8426/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+networks:
+  opencut:
+    name: opencut-ai_net
+    driver: bridge
+
+volumes:
+  certs:
+    name: opencut-ai_certs
+  postgres_data:
+    name: opencut-ai_postgres_data
+  ollama_data:
+    name: opencut-ai_ollama_data
+  ai_models:
+    name: opencut-ai_ai_models
+  ai_generated:
+    name: opencut-ai_ai_generated
+  whisper_models:
+    name: opencut-ai_whisper_models
+  face_models:
+    name: opencut-ai_face_models
+  clip_models:
+    name: opencut-ai_clip_models

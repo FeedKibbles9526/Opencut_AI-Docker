@@ -7,9 +7,13 @@ const webEnvSchema = z.object({
 	NEXT_RUNTIME: z.enum(["nodejs", "edge"]).optional(),
 
 	// Public
-	NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
+	// Empty = the site address is taken from each request (works at any IP/host).
+	NEXT_PUBLIC_SITE_URL: z.string().optional(),
 	NEXT_PUBLIC_MARBLE_API_URL: z.url().default("https://api.marblecms.com"),
-	NEXT_PUBLIC_AI_BACKEND_URL: z.url().default("http://localhost:8420"),
+	// A path (e.g. "/ai") is same-origin through the proxy; a full URL also works.
+	NEXT_PUBLIC_AI_BACKEND_URL: z.string().default("/ai"),
+	NEXT_PUBLIC_OLLAMA_URL: z.string().default("/ollama"),
+	NEXT_PUBLIC_WHISPER_SERVICE_URL: z.string().default("/whisper"),
 
 	// Server — required for the app to function
 	DATABASE_URL: z

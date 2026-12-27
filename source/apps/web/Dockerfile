@@ -17,12 +17,13 @@ WORKDIR /app
 
 ARG FREESOUND_CLIENT_ID
 ARG FREESOUND_API_KEY
-# NEXT_PUBLIC_* are inlined at build time — pass VPS URLs as build args.
-ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
+# Service URLs are same-origin paths through the HTTPS proxy, so one image works at any IP.
+# NEXT_PUBLIC_SITE_URL empty = the address is taken from each request.
+ARG NEXT_PUBLIC_SITE_URL=
 ARG NEXT_PUBLIC_MARBLE_API_URL=https://api.marblecms.com
-ARG NEXT_PUBLIC_AI_BACKEND_URL=http://localhost:8420
-ARG NEXT_PUBLIC_OLLAMA_URL=http://localhost:11434
-ARG NEXT_PUBLIC_WHISPER_SERVICE_URL=http://localhost:8421
+ARG NEXT_PUBLIC_AI_BACKEND_URL=/ai
+ARG NEXT_PUBLIC_OLLAMA_URL=/ollama
+ARG NEXT_PUBLIC_WHISPER_SERVICE_URL=/whisper
 ARG NEXT_PUBLIC_TTS_SERVICE_URL=http://localhost:8422
 ARG NEXT_PUBLIC_IMAGE_SERVICE_URL=http://localhost:8423
 

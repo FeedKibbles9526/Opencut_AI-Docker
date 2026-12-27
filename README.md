@@ -1,73 +1,30 @@
-# OpenCut-AI on ZimaOS
+# OpenCut-AI for Windows and ZimaOS
 
-Installs OpenCut-AI (MIT, Copyright 2025 OpenCut-AI) on a ZimaOS NAS, with all of its AI services, and adds an icon to the ZimaOS dashboard.
+Runs the OpenCut-AI video editor on your own computer or NAS. The editor opens in Chrome at `https://<address>:3443`. The AI features run locally through Ollama (model `llama3.2:1b`).
 
-ZimaOS's app import can't build images, so the installer builds them on the NAS first. After that, the app is imported from `zimaos-compose.yml`.
+Based on OpenCut-AI (MIT, see [LICENSE](LICENSE)). The `source/` folder is the OpenCut-AI source code.
 
-## What you need
+## Windows (Docker Desktop)
 
-- A ZimaOS NAS with SSH enabled. About 14 GB RAM and 30 GB free disk.
-- Docker Compose and Buildx installed for the `zimaos` user in `/tmp/dc` (see *Docker on ZimaOS* below).
-- A Windows PC with PowerShell and Chrome, on the same network as the NAS.
-- The OpenCut-AI source as a zip, for example `OpenCut-AI-main.zip` from its GitHub repository.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
+2. Download this repo (green **Code** button → **Download ZIP**, then extract it), or copy `opencut-ai.yml` and `start-opencut.bat` into one folder.
+3. Double-click `start-opencut.bat`. It finds this PC's address, starts the stack, and opens the certificate page.
+4. Download `opencut-ca.crt` from that page and install it (the page explains how). You only do this once per computer.
+5. Open `https://<the address shown>:3443` in Chrome.
 
-## 1. Install (on your PC)
+The first start downloads the Docker images and the AI model, which can take a long time.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install-opencut-ai.ps1 -ZimaUser zimaos -ZimaHost <NAS-IP>
-```
+## ZimaOS (NAS)
 
-The script extracts the zip, copies the project to the NAS, builds the images one at a time, starts the stack, and creates an HTTPS certificate for the NAS. It asks for the SSH password several times. The first build takes a long time.
+1. In ZimaOS, import `opencut-ai.yml` as a custom app.
+2. Set `HOST_IP` to the NAS's IP address. If the import form has no field for it, change the `HOST_IP` line in `opencut-ai.yml` to the NAS's IP before importing.
+3. Once the app is running, open `http://<NAS IP>:8080/install-certificate` on each computer and install the certificate (same steps as above).
+4. Open `https://<NAS IP>:3443` in Chrome.
 
-When it finishes, it prints a `certutil` command. Run it once on your PC and click **Yes** on the Windows prompt. Then restart Chrome and open `https://<NAS-IP>:3443`.
+## Notes
 
-## 2. Add the app to ZimaOS
-
-Once the installer has finished, import the app so it gets a dashboard icon:
-
-1. On the NAS, stop the installer's stack. This keeps the data volumes.
-   ```powershell
-   ssh zimaos@<NAS-IP> "cd /DATA/AppData/opencut-ai && DOCKER_CONFIG=/tmp/dc docker compose down"
-   ```
-2. Copy `zimaos-compose.yml` to the NAS.
-   ```powershell
-   scp .\zimaos-compose.yml zimaos@<NAS-IP>:/DATA/AppData/opencut-ai/zimaos-compose.yml
-   ```
-3. In ZimaOS, open the App Store, choose the custom install or import option, and load `zimaos-compose.yml`. Start the app from its icon, which opens `https://<NAS-IP>:3443`.
-
-Edit the IP address in `zimaos-compose.yml` (`192.168.1.86`) to match your NAS before importing.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `install-opencut-ai.ps1` | Builds and starts the stack on the NAS from your PC |
-| `docker-compose.nas.yml` | Full build-from-source stack used by the installer |
-| `zimaos-compose.yml` | ZimaOS app definition that uses the built images |
-| `nginx.conf` | HTTPS proxy in front of the web app, port 3443 |
-| `LICENSE` | MIT license from the original OpenCut-AI project |
-
-## Services
-
-| Service | Purpose |
-|---|---|
-| `web` | The OpenCut editor |
-| `ai-backend` | Routes AI requests to the local LLM and the other services |
-| `ollama` | Local LLM server (`llama3.2:1b` by default) |
-| `whisper-service` | Speech-to-text for captions |
-| `clip-service` | Image and video search |
-| `face-service` | Face detection |
-| `db`, `redis`, `serverless-redis-http` | Storage for the web app |
-| `tls-proxy` | HTTPS on port 3443 |
-
-## Not included
-
-Translation, text-to-speech, speaker identification, AI image generation, and the TurboQuant model were removed to fit a small NAS. The web app shows errors for those features.
-
-## Docker on ZimaOS
-
-The `zimaos` user can't write to its home folder, so the installer uses Docker's config in `/tmp/dc`. Install the Compose and Buildx plugins there. `/tmp` is cleared on reboot, so reinstall them after a restart. The `zimaos` user also needs access to the Docker socket.
-
-## Security
-
-The sample `BETTER_AUTH_SECRET` and database password in the compose files are placeholders. Change them before exposing the app beyond your own network.
+- **Each computer trusts the certificate once.** The certificate is made for the address of the machine running the stack. If that address changes, the certificate is remade on the next start, and each computer must install it again.
+- **Projects and media are stored in the browser** that opens the editor, not on the server.
+- **Change the login secret.** `opencut-ai.yml` has a placeholder `BETTER_AUTH_SECRET`. Set the `BETTER_AUTH_SECRET` environment variable to a long random string before using this on a network you share.
+- **Only ports 3443 and 8080 are open.** Everything else stays inside the Docker network.
+- `install-opencut-ai.ps1` and `docker-compose.nas.yml` are the older installer, which builds the images on the NAS. You don't need them for the setup above.

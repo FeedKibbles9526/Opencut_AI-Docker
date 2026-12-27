@@ -2,8 +2,8 @@ import type { TimelineDiff, ChangeSummary } from "@/types/version";
 
 const AI_BACKEND_URL =
 	typeof process !== "undefined"
-		? process.env.NEXT_PUBLIC_AI_BACKEND_URL || "http://localhost:8420"
-		: "http://localhost:8420";
+		? process.env.NEXT_PUBLIC_AI_BACKEND_URL || "/ai"
+		: "/ai";
 
 /**
  * Generate an AI-powered commit message from a diff.

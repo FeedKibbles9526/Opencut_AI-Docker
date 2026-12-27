@@ -32,9 +32,11 @@ export function useTranscriptionStream() {
 		setLanguage,
 	} = useTranscriptStore();
 
-	const baseUrl =
-		process.env.NEXT_PUBLIC_AI_BACKEND_URL || "http://localhost:8420";
-	const wsUrl = baseUrl.replace(/^http/, "ws");
+	const baseUrl = process.env.NEXT_PUBLIC_AI_BACKEND_URL || "/ai";
+	// Resolve a relative base (e.g. "/ai") against the page, then switch to ws(s)://.
+	const wsUrl = new URL(baseUrl, window.location.href)
+		.toString()
+		.replace(/^http/, "ws");
 
 	const connect = useCallback(() => {
 		if (wsRef.current?.readyState === WebSocket.OPEN) {

@@ -35,9 +35,10 @@ export const auth = betterAuth({
 			},
 		},
 	},
-	baseURL: webEnv.NEXT_PUBLIC_SITE_URL,
+	// Unset = inferred from the request, so the same image works at any IP.
+	baseURL: webEnv.NEXT_PUBLIC_SITE_URL || undefined,
 	appName: "OpenCut AI",
-	trustedOrigins: [webEnv.NEXT_PUBLIC_SITE_URL],
+	trustedOrigins: webEnv.NEXT_PUBLIC_SITE_URL ? [webEnv.NEXT_PUBLIC_SITE_URL] : [],
 });
 
 export type Auth = typeof auth;

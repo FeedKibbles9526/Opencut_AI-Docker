@@ -14,7 +14,7 @@ export function ExportPanel() {
 	const generateJobId = useYouTubeReelsStore((s) => s.generateJobId);
 	const reset = useYouTubeReelsStore((s) => s.reset);
 	const editor = useEditor();
-	const baseUrl = process.env.NEXT_PUBLIC_AI_BACKEND_URL || "http://localhost:8420";
+	const baseUrl = process.env.NEXT_PUBLIC_AI_BACKEND_URL || "/ai";
 	const [addingIndex, setAddingIndex] = useState<number | null>(null);
 
 	const getClipUrl = (clipIndex: number) =>

@@ -136,7 +136,7 @@ class AIClient {
 
 	constructor() {
 		this.baseUrl =
-			process.env.NEXT_PUBLIC_AI_BACKEND_URL || "http://localhost:8420";
+			process.env.NEXT_PUBLIC_AI_BACKEND_URL || "/ai";
 	}
 
 	getBaseUrl(): string {
