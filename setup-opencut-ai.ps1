@@ -13,9 +13,9 @@
 #      command that makes this PC trust it.
 #
 # What it does NOT do:
-#   - Change the web app's build-time URLs. The web image has 192.168.1.86 built in
-#     (NEXT_PUBLIC_* values). Only the original IP works with the published image.
-#     A different IP needs the web image rebuilt from source.
+#   - Build the web image. The web app has its addresses built in, so a different
+#     IP needs its own image. Run the "Build web image" workflow on GitHub with that
+#     IP first; this script then points the compose file at that image.
 #   - Import the app into ZimaOS. Do that by hand with the file it writes.
 #   - Pull the AI model. That needs the app running in ZimaOS, so run the script
 #     again with -PullModel after the import (see the steps it prints at the end).
@@ -61,10 +61,14 @@ $nginxSrc   = Join-Path $here "nginx.conf"
 $composeOut = Join-Path $here "zimaos-compose.$NasIp.yml"
 $nginxOut   = Join-Path $here "nginx.$NasIp.conf"
 
+$webTag = "latest"
 if ($NasIp -ne $OriginalIp) {
-    Write-Host "Note: $NasIp differs from $OriginalIp. The web app's URLs are still set to $OriginalIp (see the header)."
+    # A different address needs the web image built for it (see .github/workflows/build-web-image.yml).
+    $webTag = "ip-" + $NasIp.Replace(".", "-")
+    Write-Host "Using web image tag $webTag. Run the 'Build web image' workflow on GitHub with nas_ip = $NasIp first, and wait for it to finish."
 }
-[IO.File]::WriteAllText($composeOut, ([IO.File]::ReadAllText($composeSrc)).Replace($OriginalIp, $NasIp), $utf8)
+$composeText = ([IO.File]::ReadAllText($composeSrc)).Replace($OriginalIp, $NasIp).Replace("opencut-ai-web:latest", "opencut-ai-web:$webTag")
+[IO.File]::WriteAllText($composeOut, $composeText, $utf8)
 [IO.File]::WriteAllText($nginxOut,   ([IO.File]::ReadAllText($nginxSrc)).Replace($OriginalIp, $NasIp), $utf8)
 Write-Host "Wrote $composeOut and $nginxOut"
 

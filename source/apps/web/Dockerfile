@@ -64,7 +64,7 @@ ENV FREESOUND_API_KEY=$FREESOUND_API_KEY
 
 WORKDIR /app/apps/web
 RUN --mount=type=cache,target=/app/apps/web/.next/cache \
-    bun run build
+    rm -f scripts/generate-font-sprites.ts && bun run build
 
 FROM node:20-alpine AS runner
 WORKDIR /app
