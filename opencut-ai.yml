@@ -37,7 +37,7 @@ services:
       - opencut
     restart: unless-stopped
     environment:
-      - HOST_IP=${HOST_IP:-192.168.1.152}
+      - HOST_IP=${HOST_IP:-127.0.0.1}
     volumes:
       - certs:/certs
     command:
